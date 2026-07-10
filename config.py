@@ -81,6 +81,13 @@ COMPANY_NAMES = {
     "GC=F": "Gold price MCX India",
 }
 
+# Expected holding period per timeframe (shown with every signal)
+TIMEFRAME_HOLDING = {
+    "intraday": "same day (exit by 15:15 IST)",
+    "swing": "2-5 trading days",
+    "positional": "1-3 weeks",
+}
+
 # ── Scheduler (IST) ───────────────────────────────────────────────────────
 TIMEZONE = "Asia/Kolkata"
 ANALYSIS_HOUR, ANALYSIS_MINUTE = 8, 45  # pre-market run (market opens 9:15 IST)

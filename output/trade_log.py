@@ -13,7 +13,7 @@ FIELDS = [
     "date", "symbol", "exchange", "direction", "current_price", "entry_price",
     "target_price", "stop_loss", "risk_reward", "confluence_score",
     "technical_confidence", "llm_verdict", "llm_confidence", "final_confidence",
-    "timeframe", "news_sentiment", "event_risk",
+    "timeframe", "holding_days", "news_sentiment", "event_risk",
 ]
 
 
@@ -36,5 +36,6 @@ def append(signals: list) -> None:
                 "technical_confidence": s.technical_confidence,
                 "llm_verdict": s.llm_verdict, "llm_confidence": s.llm_confidence,
                 "final_confidence": s.final_confidence, "timeframe": s.timeframe,
+                "holding_days": s.holding_days,
                 "news_sentiment": s.news_sentiment, "event_risk": s.event_risk or "",
             })

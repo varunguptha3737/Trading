@@ -30,6 +30,7 @@ class Signal:
     stop_loss: float
     risk_reward: float
     timeframe: str            # intraday | swing | positional
+    holding_days: str         # expected holding period, e.g. "2-5 trading days"
     indicator_details: dict
     pivots: dict
     llm_verdict: str | None = None
@@ -238,6 +239,7 @@ def generate(symbol: str, df: pd.DataFrame, regime: str = "NEUTRAL") -> Signal |
     base = score / 9 * 100
     bonus = (5.0 if adx_val > 40 else 0.0) + (5.0 if (snap.get("vol_ratio") or 0) > 2.0 else 0.0)
     tech_conf = min(100.0, base + bonus)
+    timeframe = _timeframe(adx_val)
 
     return Signal(
         symbol=symbol,
@@ -253,7 +255,8 @@ def generate(symbol: str, df: pd.DataFrame, regime: str = "NEUTRAL") -> Signal |
         target_price=round(target, 2),
         stop_loss=round(stop, 2),
         risk_reward=round(rr, 2),
-        timeframe=_timeframe(adx_val),
+        timeframe=timeframe,
+        holding_days=config.TIMEFRAME_HOLDING.get(timeframe, "2-5 trading days"),
         indicator_details=details,
         pivots={k: round(v, 2) for k, v in piv.items()},
     )

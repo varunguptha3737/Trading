@@ -28,7 +28,7 @@ def print_signals(signals: list, regime: str) -> None:
 
     table = Table(title=f"TRADING SIGNALS — {today} | Nifty regime: {regime}")
     for col in ["Symbol", "Exch", "Dir", "Price", "Entry", "Target", "Stop", "R:R",
-                "Confl", "Conf%", "TF", "LLM", "News"]:
+                "Confl", "Conf%", "TF", "Hold", "LLM", "News"]:
         table.add_column(col)
     for s in signals:
         news = f"{s.news_sentiment:+.0f}" if s.news_sentiment is not None else "—"
@@ -37,14 +37,14 @@ def print_signals(signals: list, regime: str) -> None:
             s.symbol, s.exchange, f"[{color}]{s.direction}[/{color}]",
             f"{s.current_price:,.2f}", f"{s.entry_price:,.2f}", f"{s.target_price:,.2f}",
             f"{s.stop_loss:,.2f}", f"1:{s.risk_reward:.1f}", f"{s.confluence_score}/9",
-            f"{s.final_confidence:.1f}", s.timeframe, s.llm_verdict or "—", news,
+            f"{s.final_confidence:.1f}", s.timeframe, s.holding_days, s.llm_verdict or "—", news,
         )
     console.print(table)
 
     for s in signals:
         detail = "\n".join(f"  {name:<12} {msg}" for name, msg in s.indicator_details.items())
         body = (
-            f"[bold]{s.direction} {s.symbol}[/bold] ({s.exchange}) — {s.timeframe}\n"
+            f"[bold]{s.direction} {s.symbol}[/bold] ({s.exchange}) — {s.timeframe}, hold {s.holding_days}\n"
             f"Entry {s.entry_price:,.2f} | Target {s.target_price:,.2f} | SL {s.stop_loss:,.2f} "
             f"| R:R 1:{s.risk_reward:.1f}\n"
             f"Confluence {s.confluence_score}/9 | Technical {s.technical_confidence:.1f}% "
