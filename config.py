@@ -29,20 +29,49 @@ GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
 LLM_TIMEOUT = 30.0  # seconds per call
 
 # ── Signal thresholds ─────────────────────────────────────────────────────
-MIN_CONFLUENCE_SCORE = int(os.getenv("MIN_CONFLUENCE_SCORE", "7"))  # out of 9 indicator votes
-MIN_CONFIDENCE_PCT = float(os.getenv("MIN_CONFIDENCE_PCT", "90"))  # final gate
-ADX_TREND_THRESHOLD = 25.0  # below this the market is ranging → no trade
-MIN_RISK_REWARD = 2.0
+# Tiered emission: both tiers are reported, honestly labeled. Confidence is the
+# weighted indicator agreement (0-100), shifted by the LLM verdict and news.
+MIN_CONFIDENCE_STRONG = float(os.getenv("MIN_CONFIDENCE_STRONG", "70"))
+MIN_CONFIDENCE_MODERATE = float(os.getenv("MIN_CONFIDENCE_MODERATE", "55"))
+ADX_TREND_THRESHOLD = 20.0  # at/above this the momentum scorers read trend-following
+ADX_MIN_TRADEABLE = 15.0    # below this the market is dead — no trade
+MIN_RISK_REWARD = 1.5
 
-# ATR-based exits: SL 1.5×ATR, target 3.0×ATR → structural 1:2 R:R
-ATR_MULTIPLIER_SL = 1.5
-ATR_MULTIPLIER_TARGET = 3.0
+# Weighted confluence: correlated momentum oscillators (RSI/Bollinger/Stochastic
+# all measure the same thing) weigh less than trend and volume evidence.
+INDICATOR_WEIGHTS = {
+    "EMA_TREND": 2.0,
+    "MACD": 1.5,
+    "ADX": 1.5,
+    "VOLUME": 1.25,
+    "RSI": 1.0,
+    "PIVOTS": 1.0,
+    "BOLLINGER": 0.75,
+    "STOCHASTIC": 0.75,
+}
 
-# Confidence blend: technical confluence vs LLM validation
-TECHNICAL_WEIGHT = 0.70
-LLM_WEIGHT = 0.30
+# ATR volatility feasibility band (% of price) — outside it, no trade
+ATR_MIN_PCT = 0.3
+ATR_MAX_PCT = 5.0
+
+# Exits: stop behind the recent swing (± a small ATR buffer), clamped to an ATR
+# band; plain ATR multiples remain the fallback when no valid swing exists.
+SWING_LOOKBACK = 10
+ATR_STOP_BUFFER = 0.25     # ATRs beyond the swing level
+ATR_STOP_MIN_MULT = 1.0    # stop never tighter than 1×ATR
+ATR_STOP_MAX_MULT = 2.5    # stop never wider than 2.5×ATR
+ATR_MULTIPLIER_SL = 1.5    # fallback stop distance
+ATR_MULTIPLIER_TARGET = 3.0  # fallback target distance
+
+# LLM verdict shifts confidence additively by at most ± this many points —
+# an unreachable LLM shifts nothing instead of capping the final score.
+LLM_MAX_ADJUST = 15.0
 NEWS_CATALYST_BOOST = 5.0  # pct points added when a strong aligned catalyst exists
-LLM_NEUTRAL_CONFIDENCE = 50.0  # assumed when LLM is unavailable
+LLM_NEUTRAL_CONFIDENCE = 50.0  # assumed when LLM is unavailable (maps to zero shift)
+
+# Position sizing (suggestion only — this bot never places orders)
+CAPITAL = float(os.getenv("CAPITAL", "100000"))
+RISK_PER_TRADE_PCT = float(os.getenv("RISK_PER_TRADE_PCT", "1.0"))
 
 # ── Data ──────────────────────────────────────────────────────────────────
 DATA_PERIOD = "1y"  # EMA-200 needs 200+ daily candles
@@ -81,9 +110,10 @@ COMPANY_NAMES = {
     "GC=F": "Gold price MCX India",
 }
 
-# Expected holding period per timeframe (shown with every signal)
+# Expected holding period per timeframe (shown with every signal).
+# Signals come from daily candles, so "intraday" would be dishonest — the
+# shortest honest horizon is a multi-day swing.
 TIMEFRAME_HOLDING = {
-    "intraday": "same day (exit by 15:15 IST)",
     "swing": "2-5 trading days",
     "positional": "1-3 weeks",
 }

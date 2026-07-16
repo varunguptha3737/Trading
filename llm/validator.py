@@ -1,9 +1,11 @@
 """LLM validation via OpenRouter (primary) with Groq fallback.
 
-Conservative-by-design: when no LLM is reachable, llm_confidence defaults to
-50, which drags the blended confidence of a 90% technical signal to ~78% —
-below the emission gate. Only near-perfect (9/9 + bonus) technical setups can
-pass without LLM confirmation. An explicit REJECT always kills the signal."""
+The LLM verdict shifts confidence additively by at most ±LLM_MAX_ADJUST points
+around the technical score: confidence 50 (or an unreachable LLM) means zero
+shift, 100 adds the full boost, 0 subtracts it. This deliberately replaces the
+old 70/30 weighted blend, which capped every no-LLM run at 85% — below the old
+90% gate — so an offline LLM silently muted the whole bot. An explicit REJECT
+still always kills the signal, as does hard-conflicting news."""
 
 import json
 import re
@@ -82,7 +84,7 @@ def score_news_sentiment(symbol: str, headlines: list[str]) -> dict | None:
 
 
 def validate(signal, regime: str, headlines: list[str], catalysts: list[dict], event_risk: str | None):
-    """Enrich the signal with LLM verdict and blended final confidence. Mutates and
+    """Enrich the signal with LLM verdict and adjusted final confidence. Mutates and
     returns the signal, or None if the LLM explicitly rejects the setup."""
     result = _cascade(
         prompts.VALIDATOR_SYSTEM,
@@ -107,9 +109,12 @@ def validate(signal, regime: str, headlines: list[str], catalysts: list[dict], e
         risks = result.get("macro_risks", [])
         signal.macro_risks = [str(r) for r in risks[:4]] if isinstance(risks, list) else []
 
-    blended = config.TECHNICAL_WEIGHT * signal.technical_confidence + config.LLM_WEIGHT * signal.llm_confidence
+    # Additive shift: LLM confidence 50 (or UNAVAILABLE) leaves the technical
+    # score untouched; strong conviction moves it by at most ±LLM_MAX_ADJUST.
+    llm_delta = (signal.llm_confidence - config.LLM_NEUTRAL_CONFIDENCE) / 50.0 * config.LLM_MAX_ADJUST
+    adjusted = signal.technical_confidence + llm_delta
 
-    # News catalyst adjustment: aligned strong catalyst boosts, conflicting news caps
+    # News catalyst adjustment: aligned strong catalyst boosts, conflicting news blocks
     if signal.news_sentiment is not None:
         aligned = (signal.direction == "BUY" and signal.news_sentiment >= 40) or (
             signal.direction == "SELL" and signal.news_sentiment <= -40
@@ -118,10 +123,10 @@ def validate(signal, regime: str, headlines: list[str], catalysts: list[dict], e
             signal.direction == "SELL" and signal.news_sentiment >= 40
         )
         if aligned:
-            blended += config.NEWS_CATALYST_BOOST
+            adjusted += config.NEWS_CATALYST_BOOST
         elif conflicting:
             log.info(f"{signal.symbol}: news conflicts with {signal.direction} signal — blocked")
             return None
 
-    signal.final_confidence = round(min(100.0, blended), 1)
+    signal.final_confidence = round(max(0.0, min(100.0, adjusted)), 1)
     return signal

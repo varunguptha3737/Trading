@@ -13,7 +13,7 @@ ENTRY: {entry_price} | TARGET: {target_price} | STOP-LOSS: {stop_loss}
 RISK:REWARD: 1:{risk_reward} | TIMEFRAME: {timeframe}
 NIFTY REGIME: {regime}
 
-TECHNICAL CONFLUENCE ({confluence_score}/9 indicators agree):
+TECHNICAL CONFLUENCE ({confluence_score}/8 indicators agree, weighted score {weighted_score:+.2f}, technical confidence {technical_confidence}%):
 {indicator_block}
 
 PIVOT LEVELS: {pivots}
@@ -51,7 +51,8 @@ def build_validator_prompt(signal, regime: str, headlines: list[str], catalysts:
         current_price=signal.current_price, entry_price=signal.entry_price,
         target_price=signal.target_price, stop_loss=signal.stop_loss,
         risk_reward=signal.risk_reward, timeframe=signal.timeframe, regime=regime,
-        confluence_score=signal.confluence_score, indicator_block=indicator_block,
+        confluence_score=signal.confluence_score, weighted_score=signal.weighted_score,
+        technical_confidence=signal.technical_confidence, indicator_block=indicator_block,
         pivots=signal.pivots, news_block=news_block,
     )
 

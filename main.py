@@ -1,5 +1,6 @@
-"""Entry point: fetch data → confluence signals → news analysis → LLM
-validation → 90% confidence gate → terminal report + JSON + CSV history.
+"""Entry point: fetch data → weighted confluence signals → news analysis →
+LLM validation → tiered emission (STRONG / MODERATE) → terminal report +
+JSON + CSV history.
 
 Usage:
     python main.py                          # full watchlist, LLM on
@@ -28,17 +29,19 @@ def run(symbols: list[str] | None = None, use_llm: bool = True, use_news: bool =
     log.info(f"Nifty market regime: {regime}")
 
     data = fetcher.fetch_all(watchlist)
-    candidates = []
+    candidates, near_misses = [], []
     for symbol, df in data.items():
         try:
-            sig = signal_generator.generate(symbol, df, regime)
+            sig, rejection = signal_generator.generate_ex(symbol, df, regime)
         except Exception as exc:
             log.error(f"{symbol}: signal generation failed: {exc}", exc_info=True)
             continue
         if sig:
-            log.info(f"{symbol}: candidate {sig.direction} ({sig.confluence_score}/9, "
+            log.info(f"{symbol}: candidate {sig.direction} (weighted {sig.weighted_score:+.2f}, "
                      f"tech {sig.technical_confidence}%)")
             candidates.append(sig)
+        elif rejection and rejection.gate in ("confluence", "risk_reward"):
+            near_misses.append(rejection)
 
     signals = []
     for sig in candidates:
@@ -62,15 +65,22 @@ def run(symbols: list[str] | None = None, use_llm: bool = True, use_news: bool =
                 continue
         # In TA-only mode final confidence == technical confidence
 
-        if sig.final_confidence >= config.MIN_CONFIDENCE_PCT:
+        sig.strength = signal_generator.assign_strength(sig)
+        if sig.strength:
             sig.timestamp = datetime.now().isoformat()
             signals.append(sig)
         else:
             log.info(f"{sig.symbol}: final confidence {sig.final_confidence}% "
-                     f"below {config.MIN_CONFIDENCE_PCT}% gate")
+                     f"below the {config.MIN_CONFIDENCE_MODERATE:.0f}% MODERATE tier")
+            near_misses.append(signal_generator.Rejection(
+                sig.symbol, "confidence",
+                f"final {sig.final_confidence:.0f}% < {config.MIN_CONFIDENCE_MODERATE:.0f}%",
+                sig.direction, sig.final_confidence,
+            ))
 
-    signals.sort(key=lambda s: s.final_confidence, reverse=True)
+    signals.sort(key=lambda s: (s.strength != "STRONG", -s.final_confidence))
     formatter.print_signals(signals, regime)
+    formatter.print_near_misses(near_misses)
     if signals:
         path = formatter.save_json(signals)
         trade_log.append(signals)

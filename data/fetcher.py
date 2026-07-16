@@ -4,6 +4,7 @@ backend can't do TLS), retry, validation, cache, and optional nsepython
 real-time quotes. All network I/O for price data lives here."""
 
 import time
+from datetime import datetime
 
 import pandas as pd
 import requests
@@ -82,6 +83,24 @@ def _download(symbol: str, period: str, interval: str) -> pd.DataFrame:
         return _download_chart_api(symbol, period, interval)
 
 
+def _drop_partial_bar(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
+    """Drop the last row when it is today's still-forming candle. A daily bar
+    stamped with the current date in its own market timezone is by definition
+    in progress (GC=F trades nearly 24h, so the 08:45 IST pre-market run always
+    sees a live gold bar; NSE symbols hit this on intraday re-runs). Indicators
+    must only ever read completed candles."""
+    if df is None or df.empty:
+        return df
+    last = df.index[-1]
+    if not hasattr(last, "date"):
+        return df
+    now = datetime.now(tz=getattr(last, "tzinfo", None))
+    if last.date() >= now.date():
+        log.debug(f"{symbol}: dropping in-progress bar dated {last.date()}")
+        return df.iloc[:-1]
+    return df
+
+
 def validate_ohlcv(df: pd.DataFrame, symbol: str, min_rows: int = config.MIN_CANDLES_REQUIRED) -> bool:
     if df is None or df.empty:
         log.warning(f"{symbol}: no data")
@@ -116,6 +135,7 @@ def fetch_ohlcv(
         return None
     df = df[[c for c in OHLCV_COLS if c in df.columns]].copy()
     df.dropna(subset=["Close"], inplace=True)
+    df = _drop_partial_bar(df, symbol)
     if not validate_ohlcv(df, symbol):
         return None
     cache.save(symbol, interval, df)
